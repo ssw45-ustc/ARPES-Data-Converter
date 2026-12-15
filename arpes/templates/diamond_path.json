@@ -1,0 +1,8 @@
+{
+  "/entry1/analyser/energies": {"attrs": {"axis": {"bytes": "3"}, "primary": {"type": "<i4", "value": [1]}, "target": {"bytes": "/entry1/instrument/analyser/energies"}, "units": {"bytes": "eV"}}, "type": "<f8", "shape": ["s", "e"], "link": "/entry1/instrument/analyser/energies", "chunks": [3, 300], "unlimited": true, "gzip": 1},
+  "/entry1/analyser/sapolar": {"attrs": {"axis": {"bytes": "1"}, "label": {"bytes": "1"}, "local_name": {"bytes": "pathgroup.sapolar"}, "primary": {"bytes": "1"}, "target": {"bytes": "/entry1/instrument/pathgroup/sapolar"}}, "type": "<f8", "shape": ["s"], "link": "/entry1/instrument/pathgroup/sapolar", "chunks": [3], "unlimited": true},
+  "/entry1/analyser/sax": {"attrs": {"axis": {"bytes": "1"}, "local_name": {"bytes": "pathgroup.sax"}, "target": {"bytes": "/entry1/instrument/pathgroup/sax"}}, "type": "<f8", "shape": ["s"], "link": "/entry1/instrument/pathgroup/sax", "chunks": [3], "unlimited": true},
+  "/entry1/analyser/say": {"attrs": {"axis": {"bytes": "1"}, "local_name": {"bytes": "pathgroup.say"}, "target": {"bytes": "/entry1/instrument/pathgroup/say"}}, "type": "<f8", "shape": ["s"], "link": "/entry1/instrument/pathgroup/say", "chunks": [3], "unlimited": true},
+  "/entry1/instrument/analyser/cps": {"attrs": {"units": {"bytes": "Hz"}}, "type": "<f8", "shape": ["s"], "chunks": [3], "unlimited": true},
+  "/entry1/instrument/pathgroup": {"attrs": {"NX_class": {"bytes": "NXpositioner"}}}
+}

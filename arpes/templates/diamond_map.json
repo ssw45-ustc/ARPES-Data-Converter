@@ -1,0 +1,7 @@
+{
+  "/entry1/analyser/data": {"attrs": {"signal": {"type": "<i4", "value": [1]}, "target": {"bytes": "/entry1/instrument/analyser/data"}}, "type": "<i4", "shape": ["s", "a", "e"], "link": "/entry1/instrument/analyser/data", "chunks": [1, 209, 1034], "unlimited": true, "gzip": 1},
+  "/entry1/analyser/deflector_x": {"attrs": {"axis": {"bytes": "1"}, "label": {"bytes": "1"}, "local_name": {"bytes": "deflector_x.deflector_x"}, "primary": {"bytes": "1"}, "target": {"bytes": "/entry1/instrument/deflector_x/deflector_x"}}, "type": "<f8", "shape": ["s"], "link": "/entry1/instrument/deflector_x/deflector_x", "chunks": [31], "unlimited": true},
+  "/entry1/analyser/energies": {"attrs": {"axis": {"bytes": "3"}, "primary": {"type": "<i4", "value": [1]}, "target": {"bytes": "/entry1/instrument/analyser/energies"}, "units": {"bytes": "eV"}}, "type": "<f8", "shape": ["s", "e"], "link": "/entry1/instrument/analyser/energies", "chunks": [31, 1034], "unlimited": true, "gzip": 1},
+  "/entry1/instrument/analyser/cps": {"attrs": {"units": {"bytes": "Hz"}}, "type": "<f8", "shape": ["s"], "chunks": [31], "unlimited": true},
+  "/entry1/instrument/deflector_x": {"attrs": {"NX_class": {"bytes": "NXpositioner"}}}
+}

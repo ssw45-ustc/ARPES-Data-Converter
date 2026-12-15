@@ -1,0 +1,42 @@
+.deps/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+.idea/
+.vscode/
+
+# Local reference material and private Igor procedures
+/igor pro_loadFiles/
+/不同光源与实验室基本数据格式/
+/tests/check_examples.py
+/data/
+*.ipf
+*.pxp
+*.ibw
+*.nxs
+*.h5
+*.hdf5
+*.bin
+*.zip
+*_param.txt
+*_Cycle_*_Step_*.txt
+conversion.json
+scan.json
+
+# Generated measurements and reports
+output/
+示例输出/
+*.partial/
+.arpes-*/
+*_scienta/
+*_scienta_*/
+*_cls/
+*_cls_*/
+*_diamond/
+*_diamond_*/
+*_lorea/
+*_lorea_*/

@@ -1,0 +1,8 @@
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.cmd text eol=crlf
+# SES templates are byte layouts. Preserve their exact CRLF in clones and archives.
+arpes/templates/*.ini -text whitespace=cr-at-eol,-blank-at-eof
+arpes/templates/*.txt -text whitespace=cr-at-eol,-blank-at-eof

@@ -1,0 +1,51 @@
+[Info]
+Number of Regions=
+Version=
+
+[Region 1]
+Region Name=
+Dimension 1 name=
+Dimension 1 size=
+Dimension 1 scale=
+Dimension 2 name=
+Dimension 2 size=
+Dimension 2 scale=
+
+[Info 1]
+Region Name=
+Lens Mode=
+Pass Energy=
+Number of Sweeps=
+Excitation Energy=
+Energy Scale=
+Acquisition Mode=
+Energy Unit=
+Center Energy=
+Low Energy=
+High Energy=
+Energy Step=
+Step Time=
+Detector First X-Channel=
+Detector Last X-Channel=
+Detector First Y-Channel=
+Detector Last Y-Channel=
+Number of Slices=
+File=
+Sequence=
+Spectrum Name=
+Instrument=
+Location=
+User=
+Sample=
+Comments=
+Date=
+Time=
+Time per Spectrum Channel=
+DetectorMode=
+ThetaX=
+ThetaY=
+[Run Mode Information 1]
+
+
+
+[Data 1]
