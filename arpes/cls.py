@@ -3,7 +3,7 @@ import re
 
 import numpy as np
 
-from .model import Spectrum, UNKNOWN, clean, decode, fixed, linear, number
+from .model import Spectrum, UNKNOWN, clean, decode, fixed, igor_name, linear, number
 
 STEP = re.compile(r"(.+)_Cycle_(\d+)_Step_(\d+)\.txt$", re.I)
 
@@ -44,11 +44,11 @@ def read_map(param):
     m = {"Lens Mode": items["Lens mode"], "Pass Energy": items["Pass energy"],
          "Center Energy": items["Central Energy"], "Step Time": items["Dwell Time"],
          "Energy Step": number(abs(float(items["Energy delta"]))), "Location": "CLS"}
-    info = re.fullmatch(r"(.+?)_([0-9.]+)eV_([a-zA-Z]+)(?:_(\d+\.?\d*K))?", name, re.I)
+    info = re.fullmatch(r"(.+?)_(\d+(?:[.p]\d+)?)eV_([a-zA-Z]+)(?:_(\d+[.p]?\d*K))?", name, re.I)
     if info:
-        m.update({"Sample": info[1], "Excitation Energy": info[2], "Polarization": info[3]})
+        m.update({"Sample": info[1], "Excitation Energy": info[2].replace("p", "."), "Polarization": info[3]})
         if info[4]:
-            m["T"] = info[4]
+            m["T"] = info[4].replace("p", ".")
     return Spectrum("cls", name, e, a, scan, lambda: (load(p) for p in paths), m,
                     {"cls_mode": items["Acquisition mode"], "cls_name": name},
                     (param, *paths),
@@ -69,7 +69,9 @@ def write_map(s, folder, report):
         name = f"{sample}_{get('Excitation Energy')}eV_{pol}"
         if "T" in m:
             name += "_" + re.sub(r"\s+", "", m["T"])
-    name = re.sub(r'[/\\:*?"<>|\x00-\x1f]', "-", name)
+    # Avoid treating the fractional digits of a sanitized energy as a new value.
+    name = re.sub(r"(?<=\d)\.(?=\d)", "p", name)
+    name = igor_name(name, reserve=len(f"_Cycle_0_Step_{len(s.scan)-1}"))
     out = folder / s.name
     out.mkdir()
     param = out / (name + "_param.txt")

@@ -1,6 +1,6 @@
 """SES 1.3.1 TXT cut variants and the DA30 viewer / SES 1.3.2 map."""
 from configparser import ConfigParser
-from hashlib import sha256
+from dataclasses import replace
 from io import BytesIO
 from zipfile import ZipFile, ZIP_DEFLATED
 from contextlib import contextmanager
@@ -8,7 +8,7 @@ import re
 
 import numpy as np
 
-from .model import (Spectrum, TEMPLATES, UNKNOWN, clean, decode, delta, fixed,
+from .model import (Spectrum, TEMPLATES, UNKNOWN, clean, decode, delta, fixed, igor_name,
                     linear, number)
 
 
@@ -60,6 +60,8 @@ def read_cut(path):
     if not np.allclose(e, vals[:, 0], atol=5.01e-6, rtol=1e-13):
         raise ValueError("cut 首列能量与 Dimension 1 scale 不一致")
     fmt = "cls" if "Energy Unit" not in m and "DetectorMode" not in m else "scienta"
+    if fmt == "cls" and "cassiopee" in m.get("Location", "").lower():
+        fmt = "cassiopee"
     get_comments(m)
     # The first column has more digits than the CLS list and is what Igor reads.
     return Spectrum(fmt, path.stem, vals[:, 0], a, None, lambda: iter([vals[:, 1:].T]),
@@ -73,21 +75,24 @@ NUMERIC = {"Excitation Energy", "Step Time", "Time per Spectrum Channel", "Pass 
 def metadata(s, report):
     n, na, ne = s.shape
     m = s.meta.copy()
-    region = "Rmap" if s.scan is not None else m.get("Region Name", "Fcut")
+    region = "Rmap" if s.scan is not None else igor_name(m.get("Region Name") or "Fcut")
     m.update({"Version": "1.3.2" if s.scan is not None else "1.3.1",
               "Region Name": region, "Number of Regions": "0001",
               "Number of Slices": na})
-    m.setdefault("Spectrum Name", region)
+    m["Spectrum Name"] = igor_name(m.get("Spectrum Name") or region)
     m.setdefault("Center Energy", number((s.energy[0] + s.energy[-1]) / 2))
     m.setdefault("Low Energy", number(s.energy.min()))
     m.setdefault("High Energy", number(s.energy.max()))
     m.setdefault("Energy Step", number(abs(delta(s.energy))))
     m.setdefault("Energy Unit", m.get("Energy Scale"))
-    if not m.get("Comments"):
+    if not m.get("Comments") or (s.scan is not None and s.extra.get("scan_axis") == "theta"):
         parts = [m.get("Polarization", ""), m.get("Notes", "")]
-        parts += [k + "=" + str(m[k]) for k in ("theta", "phi", "azi", "T", "sax", "say", "saz") if k in m]
-        if s.extra.get("scan_axis") == "sapolar":
-            parts.append("scan=sapolar")
+        parts += [k + "=" + str(m[k]) for k in ("theta", "phi", "azi", "tilt", "T", "sax", "say", "saz") if k in m]
+        axis = s.extra.get("scan_axis")
+        if axis and axis not in ("defl_angles", "deflector_x"):
+            parts.append("scan=" + axis)
+        if m.get("Comments"):
+            parts.append(m["Comments"])
         if "cls_mode" in s.extra:
             parts.append("CLS Acquisition mode=" + str(s.extra["cls_mode"]))
         m["Comments"] = ";;".join(filter(None, parts))
@@ -185,15 +190,37 @@ def read_map(path):
 def map_basename(name, depth):
     """LoadFiles.ipf uses the viewer directory plus _<layer> as an unquoted wave name."""
     # Leave enough bytes for the largest 1-based index, including on Igor 7.
-    limit = 31 - len(f"_{depth}")
-    safe = re.sub(r"[^A-Za-z0-9_]+", "_", name)
-    if not re.match(r"[A-Za-z]", safe):
-        safe = "M_" + safe
-    # Preserve the scan identity if clipping or dropping non-ASCII characters.
-    if len(safe) > limit or not name.isascii():
-        tag = sha256(name.encode("utf-8")).hexdigest()[:8]
-        safe = safe[:limit - 9].rstrip("_") + "_" + tag
-    return safe
+    return igor_name(name, reserve=len(f"_{depth}"))
+
+
+def map_coordinates(s, report):
+    """Express rounded coordinates on a uniform SES grid without resampling counts."""
+    grids = {}
+
+    def use_grid(key, nominal, tolerance, label):
+        actual = getattr(s, key)
+        if np.allclose(actual, np.linspace(actual[0], actual[-1], len(actual)), atol=1e-9, rtol=1e-12):
+            return
+        error = float(np.max(np.abs(actual - nominal)))
+        if 1e-9 < error <= tolerance + 1e-12:
+            grids[key] = nominal
+            report.warn(f"{label}写入等距坐标，最大偏差 {error:.6g}°。原始坐标见 conversion.json，强度未插值。")
+
+    if s.extra.get("scan_axis") == "theta" and "parameters" in s.extra:
+        # SES text reports detector angles rounded to 0.001 degrees.
+        use_grid("angle", np.linspace(s.angle[0], s.angle[-1], len(s.angle)), 0.001, "探测角")
+        if "theta_plan" in s.extra:
+            start, stop, count = s.extra["theta_plan"]
+            use_grid("scan", np.linspace(start, stop, count), abs(delta(s.scan)) * 0.01, "Theta")
+        else:
+            use_grid("scan", np.linspace(s.scan[0], s.scan[-1], len(s.scan)),
+                     abs(delta(s.scan)) * 0.01, "Theta")
+    if "alpha_plan" in s.extra:
+        start, stop, count = s.extra["alpha_plan"]
+        step = (stop - start) / (count - 1)
+        if count >= len(s.scan):
+            use_grid("scan", start + np.arange(len(s.scan)) * step, abs(step) * 0.05, "Alpha")
+    return replace(s, **grids) if grids else s
 
 
 def write_map(s, folder, report):
@@ -211,9 +238,9 @@ def write_map(s, folder, report):
             dims[k + sep + "offset"] = fixed(axis[0])
             dims[k + sep + "delta"] = fixed(step)
     dims["validregion"] = s.extra.get("validregion") or report.default("validregion", "NaN")
-    if s.format in ("diamond", "lorea") or s.extra.get("nx_format") in ("diamond", "lorea"):
-        # The I05 high setpoint can lie past the final sample. The Igor loader
-        # derives NumberOfEnergies from these three fields independently of width.
+    if s.format in ("diamond", "lorea", "merlin", "hers", "sis", "cassiopee") or "scan_axis" in s.extra:
+        # The Igor loader derives NumberOfEnergies from these three fields
+        # independently of width. Acquisition setpoints can differ from the grid.
         m["Low Energy"] = number(s.energy.min())
         m["High Energy"] = number(s.energy.max())
         m["Energy Step"] = number(abs(float(dims["widthdelta"])))

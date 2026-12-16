@@ -7,17 +7,22 @@ import re
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import h5py
 import numpy as np
 
-from .model import Report, Spectrum, number
-from . import cls, ses, nexus
+from .model import Report, Spectrum, igor_name, number
+from . import beamlines, cassiopee, cls, ses, nexus
 
 TARGETS = ("scienta", "cls", "diamond", "lorea")
 REPORT = "conversion.json"
+EXTENSIONS = (".txt", ".zip", ".nxs", ".h5", ".hdf5", ".fits", ".ibw")
 
 
 def locate(source):
     p = Path(source).expanduser().resolve()
+    if p.name.lower() == "note.txt" and p.is_file() and any(
+            cassiopee.PART.fullmatch(f.name) for f in p.parent.iterdir()):
+        p = p.parent
     if p.is_dir():
         if (p / "viewer.ini").is_file():
             return p / "viewer.ini"
@@ -28,8 +33,12 @@ def locate(source):
                 return primary
             raise ValueError("输出目录里的主文件已移动，请直接选择数据文件")
         candidates = [f for f in p.iterdir() if f.is_file() and
-                      f.suffix.lower() in (".txt", ".zip", ".nxs", ".h5", ".hdf5")
-                      and not cls.STEP.fullmatch(f.name)]
+                      f.suffix.lower() in EXTENSIONS and not cls.STEP.fullmatch(f.name)]
+        parts = [f for f in candidates if cassiopee.PART.fullmatch(f.name)]
+        if parts:
+            other = [f for f in candidates if f not in parts and f.name.lower() != "note.txt"]
+            if not other and len({cassiopee.PART.fullmatch(f.name)[1] for f in parts}) == 1:
+                candidates = [parts[0]]
         if len(candidates) != 1:
             raise ValueError("目录中需要恰好一组数据，多组数据请直接选择文件")
         p = candidates[0]
@@ -38,11 +47,24 @@ def locate(source):
         p = p.parent / (step[1] + "_param.txt")
     if not p.is_file():
         raise FileNotFoundError(f"未找到文件 {p}")
+    if cassiopee.PART.fullmatch(p.name):
+        return cassiopee.group(p)[1][0][0]
     return p
 
 
 def native(path):
+    if cassiopee.PART.fullmatch(path.name):
+        return cassiopee.read_map(path)
+    if path.suffix.lower() == ".fits":
+        return beamlines.read_hers(path)
+    if path.suffix.lower() == ".ibw":
+        return beamlines.read_merlin_ibw(path)
     if path.suffix.lower() in (".nxs", ".h5", ".hdf5"):
+        with h5py.File(path, "r") as h:
+            if beamlines.SIS_IMAGE in h:
+                return beamlines.read_sis(path, h)
+            if beamlines.MERLIN_IMAGE in h:
+                return beamlines.read_merlin_h5(path, h)
         return nexus.read(path)
     if path.suffix.lower() == ".zip" or path.name.lower() == "viewer.ini":
         return ses.read_map(path)
@@ -50,7 +72,7 @@ def native(path):
         return cls.read_map(path)
     if path.suffix.lower() == ".txt":
         return ses.read_cut(path)
-    raise ValueError("输入应为 SES cut、ZIP、viewer.ini、CLS 参数文件或 NeXus 文件")
+    raise ValueError("输入应为 TXT、ZIP、viewer.ini、NeXus、HDF5、HERS FITS 或 MERLIN IBW")
 
 
 def digest(path):
@@ -103,13 +125,14 @@ def read(source, *, restore=True):
 
 
 def write_native(s, folder, target, report):
+    if target == "scienta" and s.scan is not None:
+        return ses.write_map(s, folder, report)
+    s = replace(s, name=igor_name(s.name))
     if target in ("diamond", "lorea"):
         return nexus.write(s, folder, target, report)
     if s.scan is None:
         return ses.write_cut(s, folder, target, report)
-    if target == "cls":
-        return cls.write_map(s, folder, report)
-    return ses.write_map(s, folder, report)
+    return cls.write_map(s, folder, report)
 
 
 def verify(s, out, target, folder, report, progress):
@@ -166,9 +189,10 @@ def serializable(x):
 def export_one(s, folder, target, progress):
     report = Report(warnings=s.warnings.copy())
     progress(f"写入 {s.kind}   {s.name}")
-    primary = write_native(s, folder, target, report)
+    native_s = ses.map_coordinates(s, report) if target == "scienta" and s.scan is not None else s
+    primary = write_native(native_s, folder, target, report)
     out = native(primary)
-    changes, err = verify(s, out, target, folder, report, progress)
+    changes, err = verify(native_s, out, target, folder, report, progress)
     rec = {"version": "arpes-1", "source": s.name, "source_format": s.format,
            "target": target, "kind": s.kind, "shape_scan_angle_energy": s.shape,
            "primary": primary.relative_to(folder).as_posix(),
@@ -179,6 +203,8 @@ def export_one(s, folder, target, progress):
                       for p in folder.rglob("*") if p.is_file()}}
     if target == "scienta" and s.scan is not None:
         rec["viewer"] = f"{primary.stem}/viewer.ini"
+        if native_s is not s:
+            rec["ses_axes"] = native_s.axes()
     (folder / REPORT).write_text(json.dumps(serializable(rec), indent=2, ensure_ascii=False,
                                            allow_nan=False), encoding="utf-8")
     for msg in report.warnings:
@@ -190,8 +216,10 @@ def split_cuts(s):
     for i, frame in enumerate(s.frames()):
         val = number(s.scan[i])
         m = s.meta.copy()
-        polar = s.extra.get("scan_axis") == "sapolar"
-        label = "sapolar" if polar else "Thetay"
+        label = s.extra.get("scan_axis") or "Thetay"
+        if label in ("defl_angles", "deflector_x"):
+            label = "Thetay"
+        polar = label in ("sapolar", "theta", "Polar", "Polar Compens")
         if polar:
             m["theta"] = val
         else:
@@ -205,8 +233,8 @@ def split_cuts(s):
             if isinstance(pos, list):
                 info.append(f"{k}={number(pos[i])}")
         m["Comments"] = ";;".join(filter(None, info))
-        yield Spectrum(s.format, f"{s.name}_{i:04}", s.energy, s.angle, None,
-                       lambda mat=frame: iter([mat]), m, {"scan_index": i, label: val})
+        yield Spectrum(s.format, igor_name(s.name, suffix=f"_{i:04}"), s.energy, s.angle, None,
+                       lambda mat=frame: iter([mat]), m, {"scan_index": i, label: val}, warnings=s.warnings.copy())
 
 
 def convert(source, destination="output", target="scienta", *, split=False, restore=True,
@@ -220,12 +248,12 @@ def convert(source, destination="output", target="scienta", *, split=False, rest
     base = Path(destination).expanduser().resolve()
     base.mkdir(parents=True, exist_ok=True)
     split = split and s.scan is not None
-    stem = s.name + "_" + target + ("_cuts" if split else "")
-    result = base / stem
+    suffix = "_" + target + ("_cuts" if split else "")
+    result = base / igor_name(s.name, suffix=suffix)
     counter = 1
     while result.exists():
         counter += 1
-        result = base / f"{stem}_{counter}"
+        result = base / igor_name(s.name, suffix=f"{suffix}_{counter}")
     with TemporaryDirectory(prefix=".arpes-", dir=base) as tmp:
         folder = Path(tmp) / "data"
         folder.mkdir()
@@ -235,7 +263,7 @@ def convert(source, destination="output", target="scienta", *, split=False, rest
                 child.mkdir()
                 export_one(cut, child, target, progress)
             (folder / "scan.json").write_text(json.dumps(serializable(
-                {"axes": s.axes(), "metadata": s.meta, "extra": s.extra}),
+                {"source": s.name, "axes": s.axes(), "metadata": s.meta, "extra": s.extra}),
                 indent=2, ensure_ascii=False), encoding="utf-8")
         else:
             export_one(s, folder, target, progress)

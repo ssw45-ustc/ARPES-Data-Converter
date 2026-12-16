@@ -185,6 +185,7 @@ def mapped_values(s, fmt, base):
                 del values[key]
     if s.extra.get("nx_format") == fmt:
         values.update(s.extra["nx_values"])
+        values[ROOT + "title"] = s.name
     values[base + "angles"] = s.angle
     values[base + "energies"] = np.tile(s.energy, (ns, 1)) if fmt == "diamond" else s.energy
     if s.scan is not None:

@@ -1,2 +1,5 @@
 numpy>=1.24
 h5py>=3.9
+astropy>=5.3
+igor2>=0.5.17
+Pillow>=9.1

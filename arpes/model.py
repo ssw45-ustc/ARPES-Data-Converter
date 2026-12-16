@@ -1,5 +1,6 @@
 """One frame is always [detector angle, energy]. No resampling or normalization."""
 from dataclasses import dataclass, field
+from hashlib import sha256
 from pathlib import Path
 from typing import Callable, Iterator
 import re
@@ -8,6 +9,21 @@ import numpy as np
 
 TEMPLATES = Path(__file__).parent / "templates"
 UNKNOWN = "__UNKNOWN__"
+
+
+def igor_name(name, *, suffix="", reserve=0):
+    """Generate a portable Igor identifier, leaving room for appended indices."""
+    limit = 31 - len(suffix) - reserve
+    if limit < 10 or not re.fullmatch(r"[a-zA-Z0-9_]*", suffix):
+        raise ValueError("Igor 名称后缀无效或过长")
+    safe = re.sub(r"[^A-Za-z0-9_]+", "_", name).strip("_")
+    if not safe or not safe[0].isalpha() or re.fullmatch(
+            r"CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]|precision", safe, re.I):
+        safe = "M_" + safe
+    if len(safe) > limit or not name.isascii() or safe == "M_":
+        tag = sha256(name.encode("utf-8")).hexdigest()[:8]
+        safe = safe[:limit - 9].rstrip("_") + "_" + tag
+    return safe + suffix
 
 
 def number(x):

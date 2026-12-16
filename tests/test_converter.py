@@ -85,6 +85,35 @@ class TestConversion(TestCase):
         for stem in stems:
             self.assertRegex(stem + "_1234", r"^[A-Za-z][A-Za-z0-9_]{0,30}$")
 
+    def test_igor_identifiers_across_exports(self):
+        # Leave room for nested 31-character stems even with long Windows TEMP paths.
+        short = TemporaryDirectory(dir=Path.cwd())
+        self.addCleanup(short.cleanup)
+        self.root = Path(short.name)
+        self.sample.name = "123 样品-1.5 " + "abc" * 15
+        self.sample.meta.update({"Region Name": "2 test-A", "Spectrum Name": "说明 - 23"})
+        for target in ("scienta", "cls", "diamond", "lorea"):
+            for split in (False, True):
+                with self.subTest(target=target, split=split):
+                    out = convert(self.sample, self.root, target, split=split)
+                    for p in [out, *out.rglob("*")]:
+                        self.assertRegex(p.stem, r"^[A-Za-z][A-Za-z0-9_]{0,30}$")
+                    if split:
+                        for i, sub in enumerate(sorted(p for p in out.iterdir() if p.is_dir())):
+                            self.assertTrue(sub.name.endswith(f"_{i:04}"))
+                            cut = read(sub, restore=False)
+                            if target in ("scienta", "cls"):
+                                for key in ("Region Name", "Spectrum Name"):
+                                    self.assertRegex(cut.meta[key], r"^[A-Za-z][A-Za-z0-9_]{0,30}$")
+                    else:
+                        self.assertEqual(read(out).meta["Sample"], "测试")
+        self.assertNotEqual(convert(self.sample, self.root), convert(self.sample, self.root))
+
+    def test_cls_decimal_name(self):
+        self.sample.meta.update({"Sample": "Au", "Polarization": "LH"})
+        out = convert(self.sample, self.root, "cls")
+        self.assertEqual(read(out, restore=False).meta["Excitation Energy"], "21.2")
+
     def test_cls_numeric_steps_and_missing_slice(self):
         self.data = np.arange(240).reshape(12, 4, 5) + np.pi
         self.sample.scan = np.arange(12)

@@ -17,6 +17,7 @@ __pycache__/
 *.ipf
 *.pxp
 *.ibw
+*.fits
 *.nxs
 *.h5
 *.hdf5
