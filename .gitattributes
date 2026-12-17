@@ -6,3 +6,7 @@
 # SES templates are byte layouts. Preserve their exact CRLF in clones and archives.
 arpes/templates/*.ini -text whitespace=cr-at-eol,-blank-at-eof
 arpes/templates/*.txt -text whitespace=cr-at-eol,-blank-at-eof
+# Keep developer-only files out of source archives.
+/tests export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore

@@ -1,6 +1,16 @@
 .deps/
 .venv/
 venv/
+build/
+dist/
+*.spec
+*.egg-info/
+*.exe
+*.dll
+*.whl
+*.log
+.DS_Store
+Thumbs.db
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -14,8 +24,14 @@ __pycache__/
 /不同光源与实验室基本数据格式/
 /tests/check_examples.py
 /data/
+*.txt
+*.ini
+!requirements.txt
+!/arpes/templates/*.txt
+!/arpes/templates/*.ini
 *.ipf
 *.pxp
+*.pxt
 *.ibw
 *.fits
 *.nxs
@@ -23,8 +39,6 @@ __pycache__/
 *.hdf5
 *.bin
 *.zip
-*_param.txt
-*_Cycle_*_Step_*.txt
 conversion.json
 scan.json
 
